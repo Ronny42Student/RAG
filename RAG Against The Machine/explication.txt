@@ -1,0 +1,103 @@
+* Ce que demande le projet:
+    RAG "Retrieval-Augmented Generation" sur le code de vLLM, en 4 étapes:
+
+Étapes:
+    Indexing: chuncking.py, indexer.py
+        Découper chaque fichier en chuncks de <= 2000 caractères
+        et construire un index BM25 ou TF-IDF
+
+    Retrieving: retriever.py
+        Question -> top-k chuncks (file_path, début, fin)
+
+    Augmenting+Generating: generator.py
+        Mettre les chuncks dans le prompt de Qwen3-0.6B -> réponse
+
+    Evaluating: evaluate.py
+        Calculer recall@k
+
+Il faut aussi "models.py" (pydantic), "__main__.py" (CLI avec Fire), un "Makefile", un "README.md"
+et tests (non rendus)
+
+ORDRE DE TRAVAIL:
+    0/ Réorganiser les dossiers, uv, Makefile, .gitignore, squelette CLI
+    1/ models.py: les modèles pydantic
+    2/ chuncking.py: découpage python, puis Markdown
+    3/ indexer.py: tokenisation et BM25 (écrit à la main pour bien comprendre)
+    4/ retriever.py: + commandes "search/ search_dataset"
+    5/ evaluate.py: recall@k, pour mesurer tes progrès
+    6/ generator.py: Qwen3-0.6B, commandes "answer/ answer_dataset"
+    7/ Robustesse (cas limites), tests, README
+    8/ Bonus (seulement si tout le reste est validé)
+
+étape 0:
+    mkdir -p data/raw data/datasets data/processed data/output
+    mv vllm-0.10.1 data/raw/
+    mv datasets_public/public/AnsweredQuestions data/datasets/
+    mv datasets_public/public/UnansweredQuestions data/datasets/
+    rmdir datasets_public/public datasets_public
+    mv moulinette/moulinette-ubuntu moulinette/moulinette
+    chmod +x moulinette/moulinette
+
+    vue:
+        .
+        ├── data/
+        │   ├── raw/vllm-0.10.1/...
+        │   ├── datasets/{AnsweredQuestions,UnansweredQuestions}/
+        │   ├── processed/        (créé par la commande index)
+        │   └── output/           (créé par search_dataset / answer_dataset)
+        ├── moulinette/
+        ├── src/
+        ├── pyproject.toml, uv.lock, Makefile, README.md, .gitignore
+
+    Fire (de google):
+        transforme automatiquement des fonctions python en commandes terminal:
+            - le nom de la fonction devient commande;
+            - les paramètres deviennent des options (--k 5, --k=5, ou en positionnel);
+            - la valeur de retour est affichée;
+            - les types sont devinés depuis ce que tu tapes (5->int). les types hints ne servent pas à
+              convertir, donc il faudra valider toi-même les entrées.
+    ex:
+        """Point d'entrée CLI: uv run python -m src <command> [options]."""
+        import fire
+
+
+        def hello(name: str, str = "monde", k: int = 3) -> str:
+            """Commande de test  pour comprendre Fire
+
+            Args:
+                name: Nom à saluer
+                k: Nombre de répétitions.
+
+            Returns:
+                Le message affiché.
+            """
+            return " ".join([f"Salut {name} !"] * k)
+
+
+        def main() -> None:
+            """Expose les commandes via Fire."""
+            fire.Fire({"hello": hello})
+
+
+        if __name__=="__main__":
+            main()
+
+        $ uv run python -m src hello Wil --k 2
+        $ uv run python -m src hello --name=Wil -k 2
+
+étape 1: models.py (pydantic)
+    * Le piège: AnsweredQuestions | UnansweredQuestions
+    Le sujet définit:
+        class RagDataset(BaseModel):
+            rag_questions: List[AnsweredQuestions | UnansweredQuestions]
+
+    * Pydantic essaie les types d'une union dans l'ordre. 
+        -Pour une question sans sources ni answer:
+            ."AnsweredQuestions" échoue (champs requis), et "UnansweredQuestions" réussit: ça marche.
+        -Pour une question complète:
+            ."AnsweredQuestions" réussit en premier: ça marche aussi. Mais attention: "AnsweredQuestions"
+             hérite de "UnansweredQuestions", donc on ne tolère pas les champs en plus.
+            . les champs "difficulty" et "is_valid" posent problème selon la configuration.
+              D'où le "extra=allow"
+
+

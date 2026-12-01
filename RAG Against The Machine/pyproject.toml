@@ -1,0 +1,24 @@
+[project]
+name = "rag-against-the-machine"
+version = "0.1.0"
+description = "RAG system answering questions about the vLLM codebase"
+requires-python = ">=3.10"
+dependencies = [
+    "fire>=0.7.1",
+    "pydantic>=2.14.3",
+    "tqdm>=4.70.1",
+]
+
+[tool.mypy]
+exclude = ["data/", "moulinette/"]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.4.1",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
